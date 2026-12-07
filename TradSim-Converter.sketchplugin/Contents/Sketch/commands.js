@@ -107,50 +107,91 @@ function convertText(context, text, type, mode) {
   return applyCharDictionary(context, phraseConverted, charName)
 }
 
-function collectTextLayers(layers, textLayers) {
+function collectPageTargets(layers, targets, insideSymbolSource) {
   layers.forEach(function(layer) {
     if (layer.type === 'Text') {
-      textLayers.push(layer)
+      targets.layers.push(layer)
+      return
+    }
+
+    if (layer.type === 'SymbolInstance') {
+      if (!insideSymbolSource) {
+        targets.instances.push(layer)
+      }
       return
     }
 
     if (layer.layers) {
-      collectTextLayers(layer.layers, textLayers)
+      collectPageTargets(layer.layers, targets, insideSymbolSource || layer.type === 'SymbolMaster')
     }
   })
 
-  return textLayers
+  return targets
 }
 
-function getTextLayersToConvert(context) {
+function getConversionTargets(context) {
   var document = sketch.fromNative(context.document)
   var selection = document.selectedLayers
 
   if (!selection || selection.isEmpty) {
-    return {
-      layers: collectTextLayers(document.selectedPage.layers, []),
+    return collectPageTargets(document.selectedPage.layers, {
+      layers: [],
+      instances: [],
       scope: 'page',
-    }
+    }, false)
   }
 
   return {
     layers: selection.layers.filter(function(layer) {
       return layer.type === 'Text'
     }),
+    instances: selection.layers.filter(function(layer) {
+      return layer.type === 'SymbolInstance'
+    }),
     scope: 'selection',
   }
 }
 
+function convertInstanceText(context, instance, type, mode) {
+  var convertedCount = 0
+
+  instance.overrides.forEach(function(override) {
+    if (override.property !== 'stringValue' || !override.editable) {
+      return
+    }
+
+    var value = override.value
+    if (override.isDefault && typeof value !== 'string') {
+      value = override.defaultValue
+    }
+    if (typeof value !== 'string' || value.length === 0) {
+      return
+    }
+
+    var converted = convertText(context, value, type, mode)
+    if (converted !== value) {
+      override.value = converted
+      convertedCount += 1
+    }
+  })
+
+  if (convertedCount > 0 && instance.master && instance.master.smartLayout != null) {
+    instance.resizeWithSmartLayout()
+  }
+
+  return convertedCount
+}
+
 function convertSelectedTextLayers(context, type) {
-  var target = getTextLayersToConvert(context)
+  var target = getConversionTargets(context)
   var textLayers = target.layers
   var mode = getConversionMode()
 
-  if (textLayers.length === 0) {
+  if (textLayers.length === 0 && target.instances.length === 0) {
     if (target.scope === 'page') {
       context.document.showMessage('No text layers found on the current page.')
     } else {
-      context.document.showMessage('Please select one or more text layers.')
+      context.document.showMessage('Please select text layers or Symbol instances.')
     }
 
     return
@@ -159,6 +200,19 @@ function convertSelectedTextLayers(context, type) {
   textLayers.forEach(function(textLayer) {
     textLayer.text = convertText(context, textLayer.text, type, mode)
   })
+
+  var overrideCount = target.instances.reduce(function(count, instance) {
+    return count + convertInstanceText(context, instance, type, mode)
+  }, 0)
+
+  if (target.instances.length > 0) {
+    var message = textLayers.length === 0 && overrideCount === 0
+      ? 'No editable Symbol text needed conversion.'
+      : 'Converted ' + textLayers.length + ' text layer(s) and ' + overrideCount +
+        ' Symbol text override(s) with ' + getConversionModeLabel(mode) + '.'
+    context.document.showMessage(message)
+    return
+  }
 
   context.document.showMessage('Converted ' + textLayers.length + ' text layer(s) with ' + getConversionModeLabel(mode) + '.')
 }
