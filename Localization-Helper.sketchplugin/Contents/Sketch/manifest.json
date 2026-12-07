@@ -4,7 +4,7 @@
   "authors": "NaN",
   "identifier": "im.nan.Sketch.LocalizationHelper",
   "appcast": "https://github.com/nanL/Sketch.Ext/raw/main/Localization-Helper.sketchplugin/appcast.xml",
-  "version": "1.0.13",
+  "version": "1.0.14",
   "disableCocoaScriptPreprocessor": true,
   "commands": [
     {

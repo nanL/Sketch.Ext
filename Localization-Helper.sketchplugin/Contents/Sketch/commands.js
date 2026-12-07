@@ -156,7 +156,7 @@ function collectTextLayers(selectedLayers) {
     if (seen.indexOf(layer.id) !== -1) return
     seen.push(layer.id)
     if (layer.type === 'Text' && layer.text.trim()) layers.push(layer)
-    else if (layer.type === 'Group') layer.layers.forEach(visit)
+    else if (layer.type === 'Group' || layer.type === 'Artboard') layer.layers.forEach(visit)
   }
   selectedLayers.forEach(visit)
   return layers
@@ -165,7 +165,7 @@ function collectTextLayers(selectedLayers) {
 function translate(to) {
   var document = sketch.getSelectedDocument()
   var layers = document ? collectTextLayers(document.selectedLayers.layers) : []
-  if (!layers.length) { UI.message('请选择非空文本图层或包含文本的编组'); return }
+  if (!layers.length) { UI.message('请选择非空文本图层，或包含文本的编组、画框或画板'); return }
   var credentials = Settings.settingForKey(KEY)
   if (!credentials || !credentials.appid || !credentials.secret) { settings(); return }
   var jobs = layers.map(function(layer) { return { layer: layer, original: layer.text } })
