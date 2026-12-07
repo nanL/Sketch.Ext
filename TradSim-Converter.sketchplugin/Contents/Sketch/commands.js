@@ -107,8 +107,13 @@ function convertText(context, text, type, mode) {
   return applyCharDictionary(context, phraseConverted, charName)
 }
 
-function collectPageTargets(layers, targets, insideSymbolSource) {
+function collectTargets(layers, targets, seen, insideSymbolSource) {
   layers.forEach(function(layer) {
+    if (seen.has(layer.id)) {
+      return
+    }
+    seen.add(layer.id)
+
     if (layer.type === 'Text') {
       targets.layers.push(layer)
       return
@@ -122,34 +127,30 @@ function collectPageTargets(layers, targets, insideSymbolSource) {
     }
 
     if (layer.layers) {
-      collectPageTargets(layer.layers, targets, insideSymbolSource || layer.type === 'SymbolMaster')
+      collectTargets(layer.layers, targets, seen, insideSymbolSource || layer.type === 'SymbolMaster')
     }
   })
 
   return targets
 }
 
+function isSelectableTarget(layer) {
+  return layer.type === 'Text' || layer.type === 'SymbolInstance' ||
+    layer.type === 'Artboard' || layer.isFrame === true ||
+    (sketch.GroupBehavior && layer.groupBehavior === sketch.GroupBehavior.Frame)
+}
+
 function getConversionTargets(context) {
   var document = sketch.fromNative(context.document)
   var selection = document.selectedLayers
+  var isPageScope = !selection || selection.isEmpty
+  var layers = isPageScope ? document.selectedPage.layers : selection.layers.filter(isSelectableTarget)
 
-  if (!selection || selection.isEmpty) {
-    return collectPageTargets(document.selectedPage.layers, {
-      layers: [],
-      instances: [],
-      scope: 'page',
-    }, false)
-  }
-
-  return {
-    layers: selection.layers.filter(function(layer) {
-      return layer.type === 'Text'
-    }),
-    instances: selection.layers.filter(function(layer) {
-      return layer.type === 'SymbolInstance'
-    }),
-    scope: 'selection',
-  }
+  return collectTargets(layers, {
+    layers: [],
+    instances: [],
+    scope: isPageScope ? 'page' : 'selection',
+  }, new Set(), false)
 }
 
 function convertInstanceText(context, instance, type, mode) {
@@ -191,7 +192,7 @@ function convertSelectedTextLayers(context, type) {
     if (target.scope === 'page') {
       context.document.showMessage('No text layers found on the current page.')
     } else {
-      context.document.showMessage('Please select text layers or Symbol instances.')
+      context.document.showMessage('No text layers or Symbol instances found in the selection.')
     }
 
     return
